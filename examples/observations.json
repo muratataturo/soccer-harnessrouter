@@ -1,0 +1,20 @@
+[
+  {
+    "kind": "missing_evidence",
+    "skill_id": "soccer-ownteam",
+    "trace_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewed": true
+  },
+  {
+    "kind": "missing_evidence",
+    "skill_id": "soccer-ownteam",
+    "trace_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "reviewed": true
+  },
+  {
+    "kind": "missing_evidence",
+    "skill_id": "soccer-ownteam",
+    "trace_id": "cccccccccccccccccccccccccccccccc",
+    "reviewed": true
+  }
+]

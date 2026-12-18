@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { isDigest, planReview, RouterError } from './router.mjs';
+import { diagnose, review } from './transport.mjs';
+
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
+const help = `Usage: soccer-harnessrouter
+  --version
+  doctor [--code PATH] [--harness PATH]
+  plan < candidate.json
+  review --candidate ID --playground DIR [--code PATH] [--harness PATH]
+         [--apply --project DIR --state-dir DIR]
+
+Use absolute CLI paths or set SOCCER_CODE_CLI and SOCCER_HARNESS_CLI.
+Review previews a candidate. Only --apply imports it into a local workspace.`;
+
+function usage() {
+  throw new RouterError('INVALID_ARGUMENTS', '引数を確認してください。soccer-harnessrouter --help で使用例を表示します。');
+}
+
+function options(command, flags) {
+  const allowed = { doctor: ['code', 'harness'], plan: [],
+    review: ['code', 'harness', 'candidate', 'playground', 'apply', 'project', 'state-dir'] };
+  if (!Object.hasOwn(allowed, command)) usage();
+  const definitions = Object.fromEntries(allowed[command].map(key => [key, { type: key === 'apply' ? 'boolean' : 'string' }]));
+  try {
+    const { tokens, values } = parseArgs({ args: flags, tokens: true, options: definitions });
+    if (tokens.length !== Object.keys(values).length || Object.values(values).some(value => value === '')) usage();
+    return values;
+  } catch { usage(); }
+}
+
+async function readCandidate(stdin) {
+  if (stdin.isTTY) usage();
+  try {
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of stdin) {
+      size += chunk.length;
+      if (size > 4096) throw new Error();
+      chunks.push(chunk);
+    }
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch { throw new RouterError('INVALID_INPUT', 'UTF-8 JSON の候補を 4096 バイト以内で 1 件渡してください。'); }
+}
+
+export async function main([command, ...flags], { env = process.env, stdin = process.stdin, out = console.log, err = console.error } = {}) {
+  try {
+    if (!command || (command === '--help' && !flags.length)) { out(help); return 0; }
+    if (command === '--version' && !flags.length) { out(`${pkg.name} ${pkg.version}`); return 0; }
+    const values = options(command, flags);
+    const code = values.code ?? env.SOCCER_CODE_CLI;
+    const harness = values.harness ?? env.SOCCER_HARNESS_CLI;
+    let result;
+    if (command === 'plan') {
+      result = planReview(await readCandidate(stdin));
+    } else if (command === 'doctor') {
+      if (!code && !harness) usage();
+      result = { router: pkg.version, ...diagnose({ code, harness }) };
+    } else {
+      const { candidate, playground, apply, project, 'state-dir': stateDir } = values;
+      if (!isDigest(candidate) || !playground || (apply ? !project || !stateDir : project || stateDir)) usage();
+      result = review({ code, harness, candidate, playground, apply, project, stateDir });
+    }
+    out(JSON.stringify(result, null, 2));
+    return 0;
+  } catch (error) {
+    const failure = error instanceof RouterError ? error : new RouterError('ROUTING_FAILED', '連携処理に失敗しました。');
+    err(JSON.stringify({ error: failure.code, message: failure.message }));
+    return failure.code === 'INVALID_ARGUMENTS' ? 2 : 1;
+  }
+}

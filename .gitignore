@@ -1,0 +1,8 @@
+node_modules/
+.local/
+.env
+.env.*
+*.tgz
+*.log
+*.sqlite*
+.DS_Store

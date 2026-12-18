@@ -1,0 +1,11 @@
+{
+  "schema": "soccer-skill-candidate/v1",
+  "candidate_id": "4b2a460361ba26cd77555c9e84e5313d0ea7c1d9dcf34aad71075e2f6e22681c",
+  "kind": "missing_evidence",
+  "skill": "soccer-ownteam",
+  "mode": "update",
+  "baseline_sha256": "255f38d8bd2a7f139f1b64db0ce087e6453c9eb0654360cc0367f74e30674762",
+  "skill_sha256": "3b0ae865a625462e81693ec6f14d610e40c062366180f2986bbfc71883cefe9f",
+  "evidence_count": 3,
+  "status": "pending_independent_evaluation"
+}
