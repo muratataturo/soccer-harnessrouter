@@ -9,7 +9,7 @@ import { cliPath } from '../src/transport.mjs';
 
 const code = cliPath(process.env.SOCCER_CODE_CLI, 'code');
 const harness = cliPath(process.env.SOCCER_HARNESS_CLI, 'harness');
-const router = fileURLToPath(new URL('../bin/soccer-harnessrouter.mjs', import.meta.url));
+const router = cliPath(process.env.SOCCER_ROUTER_CLI ?? fileURLToPath(new URL('../bin/soccer-harnessrouter.mjs', import.meta.url)), 'router');
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'soccer workflow ')));
 const project = join(root, 'review project');
 const state = join(root, 'private state');

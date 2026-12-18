@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { checkCapabilities, checkReceipt, planReview, RouterError } from './router.mjs';
+import { checkCapabilities, checkReceipt, planReview, RouterError, schemas, supportsAnalysis } from './router.mjs';
 
 export function cliPath(value, role) {
   try {
@@ -12,7 +12,7 @@ export function cliPath(value, role) {
   throw new RouterError('CLI_PATH_REQUIRED', `--${role} に信頼できる CLI の絶対パスを指定してください。`);
 }
 
-function directory(value) {
+export function directory(value) {
   try {
     const path = realpathSync(resolve(value));
     if (statSync(path).isDirectory()) return path;
@@ -23,12 +23,14 @@ function directory(value) {
 const unconfirmed = () => new RouterError('RECEIPT_UNCONFIRMED',
   '受付結果が不明です。取り込み先を確認し、同じ候補と保存先で再試行してください。');
 
-function request(path, args, input) {
+export function request(path, args, input, profile = {}) {
   // No shell, ambient credentials, Node flags or PATH-based dispatch. Each
   // child receives one fixed operation and at most one validated JSON object.
   const result = spawnSync(process.execPath, ['--', path, ...args], {
     shell: false, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 16_384,
-    env: { PATH: '', LANG: 'C' }, input: input ? JSON.stringify(input) : ''
+    env: { PATH: '', LANG: 'C', ...(profile.HOME && { HOME: profile.HOME }),
+      ...(profile.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: profile.XDG_CONFIG_HOME }) },
+    input: input ? JSON.stringify(input) : ''
   });
   if (!result.error && result.status === 0) {
     try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.stdout)); }
@@ -42,13 +44,15 @@ function request(path, args, input) {
     throw unconfirmed();
   }
   if (args[0] === 'improve') throw new RouterError('EXPORT_FAILED', '候補 ID と Playground を確認し、Code で再検証してください。');
+  if (args[0] === 'run') throw new RouterError('ANALYSIS_PLAN_FAILED', '入力と作業領域を確認し、Code の --dry-run で詳細を確認してください。');
   throw new RouterError('PROBE_FAILED', 'CLI の場所、対応バージョン、Node.js の版を確認してください。');
 }
 
-function probe(role, path) {
+export function probe(role, path, operation) {
   const executable = cliPath(path, role);
   try {
-    return { executable, info: checkCapabilities(role, request(executable, ['capabilities'])) };
+    const descriptor = request(executable, ['capabilities']);
+    return { executable, descriptor, info: checkCapabilities(role, descriptor, operation) };
   } catch (error) {
     if (error.code !== 'PROBE_FAILED') throw error;
     throw new RouterError('PROBE_FAILED', `${role} の対応バージョンと Node.js の版を確認してください。`);
@@ -56,8 +60,11 @@ function probe(role, path) {
 }
 
 export function diagnose({ code, harness }) {
-  const result = { code: code ? probe('code', code).info : null, harness: harness ? probe('harness', harness).info : null };
-  return { ...result, preview_available: Boolean(result.code), import_available: Boolean(result.code && result.harness) };
+  const source = code ? probe('code', code, 'doctor') : null;
+  const receiver = harness ? probe('harness', harness).info : null;
+  const preview = Boolean(source?.descriptor.provides.includes(schemas.candidate));
+  return { code: source?.info ?? null, harness: receiver, preview_available: preview,
+    import_available: preview && Boolean(receiver), analysis_available: Boolean(source && supportsAnalysis(source.descriptor)) };
 }
 
 export function review({ code, harness, candidate, playground, apply, project, stateDir }) {
