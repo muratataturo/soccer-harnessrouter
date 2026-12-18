@@ -2,16 +2,21 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { isDigest, planReview, RouterError } from './router.mjs';
 import { diagnose, review } from './transport.mjs';
+import { analyze } from './analysis.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 const help = `Usage: soccer-harnessrouter
   --version
-  doctor [--code PATH] [--harness PATH]
+  doctor [--code PATH] [--harness PATH] [--playground DIR]
+  analyze --playground DIR --team ID [--opponent ID | --player ID] [--code PATH]
+          (--game ID --input FILE | --video SOURCE [--video SOURCE ...] [--review-bundle DIR])
+          [--execute PLAN_SHA256]
   plan < candidate.json
   review --candidate ID --playground DIR [--code PATH] [--harness PATH]
          [--apply --project DIR --state-dir DIR]
 
 Use absolute CLI paths or set SOCCER_CODE_CLI and SOCCER_HARNESS_CLI.
+Analyze previews a plan. Only --execute with its exact digest can start the engine.
 Review previews a candidate. Only --apply imports it into a local workspace.`;
 
 function usage() {
@@ -19,13 +24,16 @@ function usage() {
 }
 
 function options(command, flags) {
-  const allowed = { doctor: ['code', 'harness'], plan: [],
+  const allowed = { doctor: ['code', 'harness', 'playground'], plan: [],
+    analyze: ['code', 'playground', 'team', 'opponent', 'player', 'game', 'input', 'video', 'review-bundle', 'execute'],
     review: ['code', 'harness', 'candidate', 'playground', 'apply', 'project', 'state-dir'] };
   if (!Object.hasOwn(allowed, command)) usage();
-  const definitions = Object.fromEntries(allowed[command].map(key => [key, { type: key === 'apply' ? 'boolean' : 'string' }]));
+  const definitions = Object.fromEntries(allowed[command].map(key =>
+    [key, { type: key === 'apply' ? 'boolean' : 'string', multiple: key === 'video' }]));
   try {
     const { tokens, values } = parseArgs({ args: flags, tokens: true, options: definitions });
-    if (tokens.length !== Object.keys(values).length || Object.values(values).some(value => value === '')) usage();
+    const names = tokens.filter(t => t.kind === 'option' && t.name !== 'video').map(t => t.name);
+    if (names.length !== new Set(names).size || tokens.some(t => t.kind !== 'option' || t.value === '')) usage();
     return values;
   } catch { usage(); }
 }
@@ -54,9 +62,12 @@ export async function main([command, ...flags], { env = process.env, stdin = pro
     let result;
     if (command === 'plan') {
       result = planReview(await readCandidate(stdin));
+    } else if (command === 'analyze') {
+      if (!values.playground?.trim() || (values.execute !== undefined && !isDigest(values.execute))) usage();
+      result = await analyze({ ...values, code }, env);
     } else if (command === 'doctor') {
-      if (!code && !harness) usage();
-      result = { router: pkg.version, ...diagnose({ code, harness }) };
+      if ((!code && !harness) || (values.playground !== undefined && (!code || !values.playground.trim()))) usage();
+      result = { router: pkg.version, ...diagnose({ code, harness, playground: values.playground }, env) };
     } else {
       const { candidate, playground, apply, project, 'state-dir': stateDir } = values;
       if (!isDigest(candidate) || !playground || (apply ? !project || !stateDir : project || stateDir)) usage();

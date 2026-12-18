@@ -82,6 +82,7 @@ test('preview never imports, apply forwards exactly one record through stdin, an
   f.receive('console.log(JSON.stringify(' + JSON.stringify(receipt) + '));');
   const doctor = run(['doctor'], '', f.env);
   assert.equal(JSON.parse(doctor.stdout).import_available, true);
+  assert.equal(JSON.parse(doctor.stdout).analysis_available, false);
   const preview = run(f.preview, '', f.env);
   assert.equal(preview.status, 0, preview.stderr);
   assert.equal(JSON.parse(preview.stdout).applied, false);

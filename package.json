@@ -1,6 +1,6 @@
 {
   "name": "soccer-harnessrouter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local routing and compatibility checks for soccer analysis and review workflows",
   "private": true,
   "license": "Apache-2.0",
@@ -21,6 +21,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "test:integration": "node scripts/integration.mjs"
+    "test:integration": "node scripts/integration.mjs",
+    "test:analysis": "node scripts/analysis-integration.mjs"
   }
 }

@@ -1,5 +1,9 @@
 export const schemas = Object.freeze({
   capabilities: 'soccer-harness-capabilities/v1',
+  analysis: 'soccer-analysis-plan/v1',
+  verified: 'soccer-verified-report/v1',
+  readiness: 'soccer-code-readiness/v1',
+  route: 'soccer-analysis-route/v1',
   candidate: 'soccer-skill-candidate/v1',
   plan: 'soccer-review-plan/v1',
   receipt: 'soccer-skill-receipt/v1'
@@ -34,18 +38,96 @@ function protocols(value) {
     && value.every(id => matches(id, /^[a-z][a-z0-9-]{0,79}\/v[1-9][0-9]{0,3}$/));
 }
 
-/** Check the declared wire contracts. Product versions may advance independently. */
-export function checkCapabilities(role, descriptor) {
+export function supportsAnalysis(descriptor) {
+  return Array.isArray(descriptor?.provides)
+    && [schemas.analysis, schemas.verified].every(schema => descriptor.provides.includes(schema));
+}
+
+/** Check the requested operation independently of product release numbers. */
+export function checkCapabilities(role, descriptor, operation = 'review') {
   const code = role === 'code';
   const component = code ? 'tactixcore-code' : 'tactixcore-harness';
   if ((!code && role !== 'harness') || descriptor?.schema !== schemas.capabilities
     || descriptor.component !== component || !matches(descriptor.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
     || !protocols(descriptor.provides) || !protocols(descriptor.accepts)
-    || (code ? !descriptor.provides.includes(schemas.candidate)
-      : !descriptor.accepts.includes(schemas.candidate) || !descriptor.provides.includes(schemas.receipt))) {
+    || !['review', 'analyze', 'doctor'].includes(operation)) {
+    throw new RouterError('INCOMPATIBLE_CLI', `${component} の対応契約を確認してください。`);
+  }
+  const review = code ? descriptor.provides.includes(schemas.candidate)
+    : descriptor.accepts.includes(schemas.candidate) && descriptor.provides.includes(schemas.receipt);
+  const analysis = code && supportsAnalysis(descriptor);
+  const available = { doctor: review || analysis, analyze: analysis, review };
+  if (!available[operation]) {
     throw new RouterError('INCOMPATIBLE_CLI', `${component} の対応契約を確認してください。`);
   }
   return { component, version: descriptor.version };
+}
+
+const isId = value => matches(value, /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
+const isPath = value => typeof value === 'string' && value.length <= 4096 && value.trim().length > 0
+  && !value.startsWith('-') && !/[\u0000-\u001f]/.test(value);
+
+/** A readiness report is a local inventory, scoped to the five supported routes. */
+export function checkReadiness(report, version) {
+  const invalid = () => { throw new RouterError('INVALID_READINESS', 'Code の診断結果と版を確認してください。'); };
+  if (report?.schema !== schemas.readiness || report.component !== 'tactixcore-code'
+    || report.version !== version || report.openrouter !== 'not_checked' || !Array.isArray(report.skills)) invalid();
+  const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'];
+  return skills.map(skill => {
+    const rows = report.skills.filter(row => row?.skill_id === skill);
+    const row = rows[0];
+    const video = !skill.startsWith('soccer-');
+    const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
+      : ['adk_entrypoint', 'adk_python', 'output_parent'];
+    if (rows.length !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
+      || !Array.isArray(row.missing) || row.missing.length !== new Set(row.missing).size
+      || !row.missing.every(item => known.includes(item))
+      || (video && (row.missing.includes('review_skill') ? row.entrypoint !== null
+        : !['bundled', 'playground'].includes(row.entrypoint)))) invalid();
+    return { skill_id: skill, input: row.input, ...(video && { entrypoint: row.entrypoint }), missing: [...row.missing] };
+  });
+}
+
+/** Select exactly one supported route. Media sampling has no implicit consent. */
+export function selectAnalysis({ team, game, input, video, opponent, player, 'review-bundle': bundle }) {
+  const manifest = input !== undefined;
+  const validInput = manifest
+    ? isPath(input) && isId(game) && video === undefined && bundle === undefined
+    : Array.isArray(video) && video.length >= 1 && video.length <= (opponent ? 3 : 1)
+      && video.every(isPath) && new Set(video).size === video.length && game === undefined && player === undefined
+      && (bundle === undefined || isPath(bundle));
+  if (!validInput || !isId(team) || (opponent !== undefined && !isId(opponent))
+    || (player !== undefined && !isId(player)) || (player && opponent)) {
+    throw new RouterError('INVALID_ARGUMENTS', '対象を 1 つ選び、台帳と試合 ID または監査済みの映像を指定してください。');
+  }
+  if (manifest) return player ? 'soccer-player' : opponent ? 'soccer-opponent' : 'soccer-ownteam';
+  return opponent ? 'opponent-scouting-gameplan' : 'own-team-match-review';
+}
+
+/** Bind a dry-run to the requested scope, omitting local paths and input contents. */
+export function planAnalysis(request, plan, version) {
+  const skill = selectAnalysis(request);
+  const own = skill === 'own-team-match-review', scouting = skill === 'opponent-scouting-gameplan';
+  const runner = own ? 'antigravity' : scouting ? 'workspace-skill' : undefined;
+  const coverage = own ? 'comprehensive-review' : scouting ? 'opponent-scouting' : undefined;
+  const games = plan?.game_ids;
+  if (plan?.schema !== schemas.analysis || !matches(version, /^\d+\.\d+\.\d+$/) || plan.code_version !== version
+    || plan.skill_id !== (own ? 'soccer-ownteam' : skill) || plan.team_id !== request.team
+    || plan.opponent_id !== request.opponent || plan.player_id !== request.player
+    || plan.runner !== runner || plan.coverage !== coverage || !isId(plan.match_id)
+    || (request.game !== undefined && plan.match_id !== request.game)
+    || !Array.isArray(games) || games.length !== (request.video?.length ?? 1) || !games.every(isId)
+    || new Set(games).size !== games.length || (!scouting && games[0] !== plan.match_id)
+    || ![plan.manifest_sha256, plan.engine_entrypoint_sha256, plan.bindings_sha256, plan.plan_sha256].every(isDigest)) {
+    throw new RouterError('ANALYSIS_SCOPE_MISMATCH', '計画の対象または実行版が要求と一致しません。');
+  }
+  return {
+    schema: schemas.route, status: 'planned', skill, code_version: version, runner: runner ?? 'adk',
+    ...(coverage && { coverage }), team_id: request.team, match_id: plan.match_id, game_ids: [...games],
+    ...(request.opponent && { opponent_id: request.opponent }), ...(request.player && { player_id: request.player }),
+    manifest_sha256: plan.manifest_sha256, engine_entrypoint_sha256: plan.engine_entrypoint_sha256,
+    bindings_sha256: plan.bindings_sha256, plan_sha256: plan.plan_sha256
+  };
 }
 
 const candidateKeys = ['schema', 'candidate_id', 'kind', 'skill', 'mode', 'baseline_sha256', 'skill_sha256',
