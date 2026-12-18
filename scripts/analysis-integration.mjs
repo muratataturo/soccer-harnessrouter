@@ -19,7 +19,9 @@ const env = { HOME: root, PATH: [root, dirname(process.execPath)].join(delimiter
   PRIVATE_CANARY: 'synthetic', OPENROUTER_API_KEY: 'synthetic', SOCCER_HARNESS_CLI: '/unused/invalid.mjs' };
 
 function call(cli, args, status = 0) {
-  const r = spawnSync(process.execPath, ['--', cli, ...args], { cwd: root, encoding: 'utf8', timeout: 30000, env });
+  const childEnv = { ...env };
+  if (args[0] === 'doctor') delete childEnv.SOCCER_HARNESS_CLI;
+  const r = spawnSync(process.execPath, ['--', cli, ...args], { cwd: root, encoding: 'utf8', timeout: 30000, env: childEnv });
   assert.equal(r.status, status, r.stderr);
   if (!status) return JSON.parse(r.stdout);
   assert.equal(r.stdout, '');
@@ -37,6 +39,17 @@ try {
     ['own-team-match-review', ownReview(root)],
     ['opponent-scouting-gameplan', scoutingReview(root)]
   ];
+  const doctor = ['doctor', '--code', code];
+  const info = call(router, doctor);
+  assert.equal(info.analysis_available, true);
+  if (info.readiness_available) {
+    const report = call(router, [...doctor, '--playground', root]);
+    assert.deepEqual(report.skills.map(row => row.skill_id), routes.map(([skill]) => skill));
+    assert.ok(report.skills.every(row => row.missing.length === 0));
+    assert.ok(!JSON.stringify(report).includes(root));
+  } else {
+    assert.match(call(router, [...doctor, '--playground', root], 1), /INCOMPATIBLE_CLI/);
+  }
   const verified = [];
   for (const [skill, flags] of routes) {
     const args = [...common, ...flags];

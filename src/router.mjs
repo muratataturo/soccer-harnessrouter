@@ -2,6 +2,7 @@ export const schemas = Object.freeze({
   capabilities: 'soccer-harness-capabilities/v1',
   analysis: 'soccer-analysis-plan/v1',
   verified: 'soccer-verified-report/v1',
+  readiness: 'soccer-code-readiness/v1',
   route: 'soccer-analysis-route/v1',
   candidate: 'soccer-skill-candidate/v1',
   plan: 'soccer-review-plan/v1',
@@ -65,6 +66,27 @@ export function checkCapabilities(role, descriptor, operation = 'review') {
 const isId = value => matches(value, /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
 const isPath = value => typeof value === 'string' && value.length <= 4096 && value.trim().length > 0
   && !value.startsWith('-') && !/[\u0000-\u001f]/.test(value);
+
+/** A readiness report is a local inventory, scoped to the five supported routes. */
+export function checkReadiness(report, version) {
+  const invalid = () => { throw new RouterError('INVALID_READINESS', 'Code の診断結果と版を確認してください。'); };
+  if (report?.schema !== schemas.readiness || report.component !== 'tactixcore-code'
+    || report.version !== version || report.openrouter !== 'not_checked' || !Array.isArray(report.skills)) invalid();
+  const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'];
+  return skills.map(skill => {
+    const rows = report.skills.filter(row => row?.skill_id === skill);
+    const row = rows[0];
+    const video = !skill.startsWith('soccer-');
+    const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
+      : ['adk_entrypoint', 'adk_python', 'output_parent'];
+    if (rows.length !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
+      || !Array.isArray(row.missing) || row.missing.length !== new Set(row.missing).size
+      || !row.missing.every(item => known.includes(item))
+      || (video && (row.missing.includes('review_skill') ? row.entrypoint !== null
+        : !['bundled', 'playground'].includes(row.entrypoint)))) invalid();
+    return { skill_id: skill, input: row.input, ...(video && { entrypoint: row.entrypoint }), missing: [...row.missing] };
+  });
+}
 
 /** Select exactly one supported route. Media sampling has no implicit consent. */
 export function selectAnalysis({ team, game, input, video, opponent, player, 'review-bundle': bundle }) {

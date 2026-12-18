@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkCapabilities, planAnalysis, schemas, selectAnalysis } from '../src/router.mjs';
+import { checkCapabilities, checkReadiness, planAnalysis, schemas, selectAnalysis } from '../src/router.mjs';
 
 const executable = fileURLToPath(new URL('../bin/soccer-harnessrouter.mjs', import.meta.url));
 const base = { team: 'team', game: 'match', input: 'private file.json' };
@@ -38,6 +38,20 @@ test('analysis and review are negotiated independently and analysis requires a v
   assert.throws(() => checkCapabilities('code', descriptor, 'review'), { code: 'INCOMPATIBLE_CLI' });
   for (const provides of [[schemas.candidate], [schemas.analysis], [schemas.verified, 'soccer-analysis-plan/v2']]) {
     assert.throws(() => checkCapabilities('code', { ...descriptor, provides }, 'analyze'), { code: 'INCOMPATIBLE_CLI' });
+  }
+});
+
+test('readiness forwards only supported routes and known diagnostics from the probed version', () => {
+  const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan']
+    .map((skill_id, i) => ({ skill_id, input: i < 3 ? 'manifest' : 'audited-video',
+      ...(i >= 3 && { entrypoint: 'bundled' }), missing: [] }));
+  const report = { schema: schemas.readiness, component: descriptor.component, version: descriptor.version,
+    openrouter: 'not_checked', skills: skills.map(row => ({ ...row, path: 'PRIVATE' })).reverse() };
+  assert.deepEqual(checkReadiness(report, descriptor.version), skills);
+  for (const changes of [{ version: '0.8.0' }, { openrouter: 'configured' }, { skills: [...skills, skills[0]] },
+    { skills: skills.slice(1) }, { skills: [{ ...skills[0], missing: ['PRIVATE'] }, ...skills.slice(1)] },
+    { skills: [...skills.slice(0, -1), { ...skills.at(-1), entrypoint: '/PRIVATE' }] }]) {
+    assert.throws(() => checkReadiness({ ...report, ...changes }, descriptor.version), { code: 'INVALID_READINESS' });
   }
 });
 

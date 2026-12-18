@@ -7,7 +7,7 @@ import { analyze } from './analysis.mjs';
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 const help = `Usage: soccer-harnessrouter
   --version
-  doctor [--code PATH] [--harness PATH]
+  doctor [--code PATH] [--harness PATH] [--playground DIR]
   analyze --playground DIR --team ID [--opponent ID | --player ID] [--code PATH]
           (--game ID --input FILE | --video SOURCE [--video SOURCE ...] [--review-bundle DIR])
           [--execute PLAN_SHA256]
@@ -24,7 +24,7 @@ function usage() {
 }
 
 function options(command, flags) {
-  const allowed = { doctor: ['code', 'harness'], plan: [],
+  const allowed = { doctor: ['code', 'harness', 'playground'], plan: [],
     analyze: ['code', 'playground', 'team', 'opponent', 'player', 'game', 'input', 'video', 'review-bundle', 'execute'],
     review: ['code', 'harness', 'candidate', 'playground', 'apply', 'project', 'state-dir'] };
   if (!Object.hasOwn(allowed, command)) usage();
@@ -66,8 +66,8 @@ export async function main([command, ...flags], { env = process.env, stdin = pro
       if (!values.playground?.trim() || (values.execute !== undefined && !isDigest(values.execute))) usage();
       result = await analyze({ ...values, code }, env);
     } else if (command === 'doctor') {
-      if (!code && !harness) usage();
-      result = { router: pkg.version, ...diagnose({ code, harness }) };
+      if ((!code && !harness) || (values.playground !== undefined && (!code || !values.playground.trim()))) usage();
+      result = { router: pkg.version, ...diagnose({ code, harness, playground: values.playground }, env) };
     } else {
       const { candidate, playground, apply, project, 'state-dir': stateDir } = values;
       if (!isDigest(candidate) || !playground || (apply ? !project || !stateDir : project || stateDir)) usage();

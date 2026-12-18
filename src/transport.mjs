@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { checkCapabilities, checkReceipt, planReview, RouterError, schemas, supportsAnalysis } from './router.mjs';
+import { checkCapabilities, checkReadiness, checkReceipt, planReview, RouterError, schemas, supportsAnalysis } from './router.mjs';
 
 export function cliPath(value, role) {
   try {
@@ -28,7 +28,7 @@ export function request(path, args, input, profile = {}) {
   // child receives one fixed operation and at most one validated JSON object.
   const result = spawnSync(process.execPath, ['--', path, ...args], {
     shell: false, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 16_384,
-    env: { PATH: '', LANG: 'C', ...(profile.HOME && { HOME: profile.HOME }),
+    env: { PATH: args[0] === 'doctor' ? profile.PATH ?? '' : '', LANG: 'C', ...(profile.HOME && { HOME: profile.HOME }),
       ...(profile.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: profile.XDG_CONFIG_HOME }) },
     input: input ? JSON.stringify(input) : ''
   });
@@ -59,12 +59,20 @@ export function probe(role, path, operation) {
   }
 }
 
-export function diagnose({ code, harness }) {
+export function diagnose({ code, harness, playground }, env = process.env) {
   const source = code ? probe('code', code, 'doctor') : null;
   const receiver = harness ? probe('harness', harness).info : null;
   const preview = Boolean(source?.descriptor.provides.includes(schemas.candidate));
+  const readiness = Boolean(source?.descriptor.provides.includes(schemas.readiness));
+  let skills;
+  if (playground !== undefined) {
+    if (!readiness) throw new RouterError('INCOMPATIBLE_CLI', '作業領域の診断には soccer-code-readiness/v1 対応の Code が必要です。');
+    const report = request(source.executable, ['doctor', '--playground', directory(playground)], undefined, { PATH: env.PATH });
+    skills = checkReadiness(report, source.info.version);
+  }
   return { code: source?.info ?? null, harness: receiver, preview_available: preview,
-    import_available: preview && Boolean(receiver), analysis_available: Boolean(source && supportsAnalysis(source.descriptor)) };
+    import_available: preview && Boolean(receiver), analysis_available: Boolean(source && supportsAnalysis(source.descriptor)),
+    readiness_available: readiness, ...(skills && { skills }) };
 }
 
 export function review({ code, harness, candidate, playground, apply, project, stateDir }) {

@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | TactixCore Code | 0.10.0 | `soccer-skill-candidate/v1` を生成 |
 | TactixCore Code | 0.11.0 | 上記に加えて `soccer-analysis-plan/v1` と `soccer-verified-report/v1` に対応 |
+| TactixCore Code | 0.12.0 | 上記に加えて `soccer-code-readiness/v1` によるローカル診断に対応 |
 | Soccer Harness Router | 0.2.0 | 分析計画・実行、候補のプレビュー・取り込みを別々に判定 |
 | Harness | 0.1.0 | 候補を受理し `soccer-skill-receipt/v1` を返却 |
 
@@ -16,6 +17,7 @@ Router は `capabilities` が返す `soccer-harness-capabilities/v1` の `compon
 | doctor の項目 | 必要な機能 |
 | --- | --- |
 | `analysis_available` | Code による分析計画とレポート検証 |
+| `readiness_available` | Code による作業領域の診断。必要な場合のみ `doctor --playground DIR` で照会 |
 | `preview_available` | Code による改善候補の出力 |
 | `import_available` | 上記の出力と、Harness による候補の受付・受取証の返却 |
 
@@ -37,7 +39,8 @@ Router は `capabilities` が返す `soccer-harness-capabilities/v1` の `compon
   履歴を初期化しません。取り込み後の結果不明時に自動再送は行いません。
 - 子 CLI は OS の同じユーザーとして起動します。Router はシェルを通さず、固定の操作と引数を渡し、
   環境変数を限定します。指定した実行ファイル自体の信頼性は利用者が確認してください。
-- 計画照会時には Studio キャッシュ参照用の `HOME` と `XDG_CONFIG_HOME` を許可します。
+- 作業領域の診断では Python の有無の確認に `PATH` を渡し、所定の不足項目のみを返します。
+  計画照会時には Studio キャッシュ参照用の `HOME` と `XDG_CONFIG_HOME` を許可します。
   分析の実行時には `PATH`、`LANG`、`TMPDIR` も渡します。台帳経由の ADK 実行に限り、
   Code が使う Google Cloud 設定と Google・Gemini・YouTube の認証用変数を許可します。
   `NODE_OPTIONS`、OpenRouter キー、GitHub の環境変数は引き継ぎません。

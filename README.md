@@ -45,6 +45,11 @@ soccer-harnessrouter analyze --playground "$PLAYGROUND" --team team-a --game mat
 ```
 
 `doctor` の `analysis_available` が true なら分析の計画を取得できます。
+Code 0.12.0 以降で `readiness_available` が true の場合は
+`soccer-harnessrouter doctor --playground "$PLAYGROUND"` で 5 経路の準備状況も確認できます。
+使いたい Skill の `missing` に項目があれば [Code の導入手順](https://github.com/muratataturo/tactixcore-code)
+を確認してください。診断ではキーや試合データを調べず、エンジンも起動しません。
+
 `analyze` は最初に Code の `--dry-run` を実行します。
 共通の `--playground DIR --team ID` に次の引数を加えてください。
 
