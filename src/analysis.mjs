@@ -13,13 +13,24 @@ function runArgs(skill, root, options) {
   return args;
 }
 
+const safeGitEnv = Object.freeze({
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto',
+  GIT_CONFIG_VALUE_1: '0'
+});
+
 function engineEnvironment(env, runner) {
   const keys = ['PATH', 'HOME', 'LANG', 'TMPDIR', 'XDG_CONFIG_HOME'];
   if (runner === 'adk') {
     keys.push('CLOUDSDK_CONFIG', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT',
       'GOOGLE_CLOUD_LOCATION', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'YOUTUBE_API_KEY');
   }
-  return Object.fromEntries(keys.filter(key => typeof env[key] === 'string').map(key => [key, env[key]]));
+  return {
+    ...Object.fromEntries(keys.filter(key => typeof env[key] === 'string').map(key => [key, env[key]])),
+    ...safeGitEnv
+  };
 }
 
 // An analysis can outlive a short capability probe. Drain stdout without
@@ -36,6 +47,7 @@ async function invoke(path, args, env) {
     child.stdout.on('data', chunk => {
       size += chunk.length;
       if (size <= 32768) chunks.push(chunk);
+      else if (chunks.length) chunks.length = 0; // Release oversized buffer immediately (orca #73843).
     });
     child.once('close', resolve);
   });
