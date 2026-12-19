@@ -23,12 +23,21 @@ export function directory(value) {
 const unconfirmed = () => new RouterError('RECEIPT_UNCONFIRMED',
   '受付結果が不明です。取り込み先を確認し、同じ候補と保存先で再試行してください。');
 
+const safeGitEnv = Object.freeze({
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'maintenance.auto',
+  GIT_CONFIG_VALUE_0: 'false',
+  GIT_CONFIG_KEY_1: 'gc.auto',
+  GIT_CONFIG_VALUE_1: '0'
+});
+
 export function request(path, args, input, profile = {}) {
   // No shell, ambient credentials, Node flags or PATH-based dispatch. Each
   // child receives one fixed operation and at most one validated JSON object.
   const result = spawnSync(process.execPath, ['--', path, ...args], {
     shell: false, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 16_384,
-    env: { PATH: args[0] === 'doctor' ? profile.PATH ?? '' : '', LANG: 'C', ...(profile.HOME && { HOME: profile.HOME }),
+    env: { PATH: args[0] === 'doctor' ? profile.PATH ?? '' : '', LANG: 'C', ...safeGitEnv,
+      ...(profile.HOME && { HOME: profile.HOME }),
       ...(profile.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: profile.XDG_CONFIG_HOME }) },
     input: input ? JSON.stringify(input) : ''
   });
