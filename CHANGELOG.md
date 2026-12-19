@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- `safeGitEnv` を `src/transport.mjs` に共通化し、`GIT_TERMINAL_PROMPT=0` / `GIT_CONFIG_NOSYSTEM=1` / `GIT_NO_LAZY_FETCH=1` を追加しました。
+- `reports verify` 子プロセス起動にも `safeGitEnv` を伝播し、Code / Harness と安全 Git 環境契約を揃えました。
+
 ## 0.2.1
 
 - 子 CLI・分析エンジン起動環境に Git メンテナンス嵐防止ガード（`maintenance.auto=false` / `gc.auto=0`）を伝播しました（T3 Code #59956）。

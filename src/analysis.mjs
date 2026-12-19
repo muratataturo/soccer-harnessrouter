@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isDigest, planAnalysis, RouterError, schemas, selectAnalysis } from './router.mjs';
-import { directory, probe, request } from './transport.mjs';
+import { directory, probe, request, safeGitEnv } from './transport.mjs';
 
 function runArgs(skill, root, options) {
   const args = ['run', skill, '--playground', root, '--team', options.team];
@@ -12,14 +12,6 @@ function runArgs(skill, root, options) {
   for (const video of options.video ?? []) args.push('--video', video);
   return args;
 }
-
-const safeGitEnv = Object.freeze({
-  GIT_CONFIG_COUNT: '2',
-  GIT_CONFIG_KEY_0: 'maintenance.auto',
-  GIT_CONFIG_VALUE_0: 'false',
-  GIT_CONFIG_KEY_1: 'gc.auto',
-  GIT_CONFIG_VALUE_1: '0'
-});
 
 function engineEnvironment(env, runner) {
   const keys = ['PATH', 'HOME', 'LANG', 'TMPDIR', 'XDG_CONFIG_HOME'];
@@ -92,7 +84,7 @@ export async function analyze(options, env) {
       engineEnvironment(env, preview.runner));
     const output = checkRun(options, plan, preview, run, root);
     const verified = await invoke(source.executable,
-      ['reports', 'verify', '--directory', output, '--expected-run-sha256', run.run_sha256], { PATH: '', LANG: 'C' });
+      ['reports', 'verify', '--directory', output, '--expected-run-sha256', run.run_sha256], { PATH: '', LANG: 'C', ...safeGitEnv });
     const fields = ['code_version', 'skill_id', 'run_id', 'plan_sha256', 'run_sha256', 'report_sha256', 'evidence_sha256'];
     if (verified?.schema !== schemas.verified || verified.status !== 'verified' || verified.pinned !== true
       || fields.some(key => verified[key] !== run[key])) throw new Error();

@@ -23,7 +23,10 @@ export function directory(value) {
 const unconfirmed = () => new RouterError('RECEIPT_UNCONFIRMED',
   '受付結果が不明です。取り込み先を確認し、同じ候補と保存先で再試行してください。');
 
-const safeGitEnv = Object.freeze({
+export const safeGitEnv = Object.freeze({
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_NO_LAZY_FETCH: '1',
   GIT_CONFIG_COUNT: '2',
   GIT_CONFIG_KEY_0: 'maintenance.auto',
   GIT_CONFIG_VALUE_0: 'false',
