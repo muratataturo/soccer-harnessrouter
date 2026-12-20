@@ -106,9 +106,17 @@ export function selectAnalysis({ team, game, input, video, opponent, player, 're
   const manifest = input !== undefined;
   const validInput = manifest
     ? isPath(input) && isId(game) && video === undefined && bundle === undefined
-    : Array.isArray(video) && video.length >= 1 && video.length <= (opponent ? 3 : 1)
-      && video.every(isPath) && new Set(video).size === video.length && game === undefined && player === undefined
-      && (bundle === undefined || isPath(bundle));
+    : (() => {
+      if (!Array.isArray(video) || video.length < 1 || video.length > (opponent ? 3 : 1)) return false;
+      if (game !== undefined || player !== undefined || (bundle !== undefined && !isPath(bundle))) return false;
+      const seen = new Set();
+      for (let i = 0; i < video.length; i++) {
+        const v = video[i];
+        if (!isPath(v) || seen.has(v)) return false;
+        seen.add(v);
+      }
+      return true;
+    })();
   if (!validInput || !isId(team) || (opponent !== undefined && !isId(opponent))
     || (player !== undefined && !isId(player)) || (player && opponent)) {
     throw new RouterError('INVALID_ARGUMENTS', '対象を 1 つ選び、台帳と試合 ID または監査済みの映像を指定してください。');
@@ -124,13 +132,22 @@ export function planAnalysis(request, plan, version) {
   const runner = own ? 'antigravity' : scouting ? 'workspace-skill' : undefined;
   const coverage = own ? 'comprehensive-review' : scouting ? 'opponent-scouting' : undefined;
   const games = plan?.game_ids;
+  if (Array.isArray(games) && games.length === (request.video?.length ?? 1)) {
+    const seenGames = new Set();
+    for (let i = 0; i < games.length; i++) {
+      if (!isId(games[i]) || seenGames.has(games[i])) { seenGames.clear(); break; }
+      seenGames.add(games[i]);
+    }
+    if (seenGames.size !== games.length) throw new RouterError('ANALYSIS_SCOPE_MISMATCH', '計画の対象または実行版が要求と一致しません。');
+  } else {
+    throw new RouterError('ANALYSIS_SCOPE_MISMATCH', '計画の対象または実行版が要求と一致しません。');
+  }
   if (plan?.schema !== schemas.analysis || !matches(version, /^\d+\.\d+\.\d+$/) || plan.code_version !== version
     || plan.skill_id !== (own ? 'soccer-ownteam' : skill) || plan.team_id !== request.team
     || plan.opponent_id !== request.opponent || plan.player_id !== request.player
     || plan.runner !== runner || plan.coverage !== coverage || !isId(plan.match_id)
     || (request.game !== undefined && plan.match_id !== request.game)
-    || !Array.isArray(games) || games.length !== (request.video?.length ?? 1) || !games.every(isId)
-    || new Set(games).size !== games.length || (!scouting && games[0] !== plan.match_id)
+    || (!scouting && games[0] !== plan.match_id)
     || ![plan.manifest_sha256, plan.engine_entrypoint_sha256, plan.bindings_sha256, plan.plan_sha256].every(isDigest)) {
     throw new RouterError('ANALYSIS_SCOPE_MISMATCH', '計画の対象または実行版が要求と一致しません。');
   }
