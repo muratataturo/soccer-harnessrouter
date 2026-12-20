@@ -19,10 +19,12 @@ function engineEnvironment(env, runner) {
     keys.push('CLOUDSDK_CONFIG', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT',
       'GOOGLE_CLOUD_LOCATION', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'YOUTUBE_API_KEY');
   }
-  return {
-    ...Object.fromEntries(keys.filter(key => typeof env[key] === 'string').map(key => [key, env[key]])),
-    ...safeGitEnv
-  };
+  const out = { ...safeGitEnv };
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (typeof env[key] === 'string') out[key] = env[key];
+  }
+  return out;
 }
 
 // An analysis can outlive a short capability probe. Drain stdout without
