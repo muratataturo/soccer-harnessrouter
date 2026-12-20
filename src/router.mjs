@@ -72,14 +72,21 @@ export function checkReadiness(report, version) {
   const invalid = () => { throw new RouterError('INVALID_READINESS', 'Code の診断結果と版を確認してください。'); };
   if (report?.schema !== schemas.readiness || report.component !== 'tactixcore-code'
     || report.version !== version || report.openrouter !== 'not_checked' || !Array.isArray(report.skills)) invalid();
+  const bySkill = new Map();
+  const counts = new Map();
+  for (let i = 0; i < report.skills.length; i++) {
+    const item = report.skills[i];
+    if (!item?.skill_id) continue;
+    counts.set(item.skill_id, (counts.get(item.skill_id) ?? 0) + 1);
+    if (!bySkill.has(item.skill_id)) bySkill.set(item.skill_id, item);
+  }
   const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'];
   return skills.map(skill => {
-    const rows = report.skills.filter(row => row?.skill_id === skill);
-    const row = rows[0];
+    const row = bySkill.get(skill);
     const video = !skill.startsWith('soccer-');
     const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
       : ['adk_entrypoint', 'adk_python', 'output_parent'];
-    if (rows.length !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
+    if (counts.get(skill) !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
       || !Array.isArray(row.missing) || row.missing.length !== new Set(row.missing).size
       || !row.missing.every(item => known.includes(item))
       || (video && (row.missing.includes('review_skill') ? row.entrypoint !== null
