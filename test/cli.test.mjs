@@ -113,3 +113,24 @@ test('mismatched candidate, untrusted output and incompatible peer cannot reach 
   assert.equal(JSON.parse(run(['doctor', '--code', './code.mjs']).stderr).error, 'CLI_PATH_REQUIRED');
   assert.equal(existsSync(f.calls), false);
 });
+
+test('v0.2.6 regressions: oversized candidate stdin, duplicate readiness skill, safeGitEnv', async () => {
+  const oversized = run(['plan'], 'x'.repeat(4097));
+  assert.equal(oversized.status, 1);
+  assert.equal(JSON.parse(oversized.stderr).error, 'INVALID_INPUT');
+
+  const { checkReadiness } = await import('../src/router.mjs');
+  const validSkills = [
+    { skill_id: 'soccer-ownteam', input: 'manifest', missing: [] },
+    { skill_id: 'soccer-opponent', input: 'manifest', missing: [] },
+    { skill_id: 'soccer-player', input: 'manifest', missing: [] },
+    { skill_id: 'own-team-match-review', input: 'audited-video', entrypoint: 'bundled', missing: [] },
+    { skill_id: 'opponent-scouting-gameplan', input: 'audited-video', entrypoint: 'bundled', missing: [] }
+  ];
+  assert.equal(checkReadiness({ schema: 'soccer-code-readiness/v1', component: 'tactixcore-code', version: '0.64.0', openrouter: 'not_checked', skills: validSkills }, '0.64.0').length, 5);
+  assert.throws(() => checkReadiness({ schema: 'soccer-code-readiness/v1', component: 'tactixcore-code', version: '0.64.0', openrouter: 'not_checked', skills: [...validSkills, validSkills[0]] }, '0.64.0'));
+
+  const { safeGitEnv } = await import('../src/transport.mjs');
+  assert.equal(safeGitEnv.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(safeGitEnv.GIT_NO_LAZY_FETCH, '1');
+});
