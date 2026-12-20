@@ -28,8 +28,12 @@ function options(command, flags) {
     analyze: ['code', 'playground', 'team', 'opponent', 'player', 'game', 'input', 'video', 'review-bundle', 'execute'],
     review: ['code', 'harness', 'candidate', 'playground', 'apply', 'project', 'state-dir'] };
   if (!Object.hasOwn(allowed, command)) usage();
-  const definitions = Object.fromEntries(allowed[command].map(key =>
-    [key, { type: key === 'apply' ? 'boolean' : 'string', multiple: key === 'video' }]));
+  const keys = allowed[command];
+  const definitions = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    definitions[key] = { type: key === 'apply' ? 'boolean' : 'string', multiple: key === 'video' };
+  }
   try {
     const { tokens, values } = parseArgs({ args: flags, tokens: true, options: definitions });
     const seen = new Set();
