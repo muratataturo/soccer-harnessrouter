@@ -32,8 +32,15 @@ function options(command, flags) {
     [key, { type: key === 'apply' ? 'boolean' : 'string', multiple: key === 'video' }]));
   try {
     const { tokens, values } = parseArgs({ args: flags, tokens: true, options: definitions });
-    const names = tokens.filter(t => t.kind === 'option' && t.name !== 'video').map(t => t.name);
-    if (names.length !== new Set(names).size || tokens.some(t => t.kind !== 'option' || t.value === '')) usage();
+    const seen = new Set();
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.kind !== 'option' || t.value === '') usage();
+      if (t.name !== 'video') {
+        if (seen.has(t.name)) usage();
+        seen.add(t.name);
+      }
+    }
     return values;
   } catch { usage(); }
 }
