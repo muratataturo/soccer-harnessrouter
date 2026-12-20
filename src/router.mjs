@@ -81,16 +81,22 @@ export function checkReadiness(report, version) {
     if (!bySkill.has(item.skill_id)) bySkill.set(item.skill_id, item);
   }
   const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'];
+  const seenMissing = new Set();
   return skills.map(skill => {
     const row = bySkill.get(skill);
     const video = !skill.startsWith('soccer-');
     const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
       : ['adk_entrypoint', 'adk_python', 'output_parent'];
     if (counts.get(skill) !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
-      || !Array.isArray(row.missing) || row.missing.length !== new Set(row.missing).size
-      || !row.missing.every(item => known.includes(item))
-      || (video && (row.missing.includes('review_skill') ? row.entrypoint !== null
-        : !['bundled', 'playground'].includes(row.entrypoint)))) invalid();
+      || !Array.isArray(row.missing)) invalid();
+    seenMissing.clear();
+    for (let i = 0; i < row.missing.length; i++) {
+      const item = row.missing[i];
+      if (!known.includes(item) || seenMissing.has(item)) invalid();
+      seenMissing.add(item);
+    }
+    if (video && (seenMissing.has('review_skill') ? row.entrypoint !== null
+      : !['bundled', 'playground'].includes(row.entrypoint))) invalid();
     return { skill_id: skill, input: row.input, ...(video && { entrypoint: row.entrypoint }), missing: [...row.missing] };
   });
 }
@@ -154,9 +160,14 @@ export function planReview(row, expectedId) {
   if (expectedId !== undefined && row.candidate_id !== expectedId) {
     throw new RouterError('CANDIDATE_MISMATCH', '選択した候補と Code の応答が一致しません。');
   }
+  const picked = {};
+  for (let i = 0; i < candidateKeys.length; i++) {
+    const key = candidateKeys[i];
+    picked[key] = row[key];
+  }
   return {
     schema: schemas.plan, target: 'intake import-skill', applied: false,
-    candidate: Object.fromEntries(candidateKeys.map(key => [key, row[key]]))
+    candidate: picked
   };
 }
 
@@ -169,5 +180,10 @@ export function checkReceipt(receipt, expectedId) {
     || !isDigest(receipt.revision) || typeof receipt.deduplicated !== 'boolean' || typeof receipt.reviewed !== 'boolean') {
     throw new RouterError('RECEIPT_UNCONFIRMED', '受付結果を確認できません。同じ候補と保存先で照合してください。');
   }
-  return Object.fromEntries(fields.map(key => [key, receipt[key]]));
+  const out = {};
+  for (let i = 0; i < fields.length; i++) {
+    const key = fields[i];
+    out[key] = receipt[key];
+  }
+  return out;
 }

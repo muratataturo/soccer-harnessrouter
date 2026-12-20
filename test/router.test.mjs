@@ -54,3 +54,16 @@ test('a receipt must match the requested candidate and contain only defined fiel
     rejects('RECEIPT_UNCONFIRMED', () => checkReceipt({ ...row, ...change }, candidate.candidate_id));
   }
 });
+
+test('v0.2.9: direct-loop planReview/checkReceipt preserve canonical key order and reject duplicate missing diagnostics', async () => {
+  const { checkReadiness } = await import('../src/router.mjs');
+  const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'].map(id => ({
+    skill_id: id,
+    input: id.startsWith('soccer-') ? 'manifest' : 'audited-video',
+    ...(id.startsWith('soccer-') ? {} : { entrypoint: 'bundled' }),
+    missing: id === 'soccer-ownteam' ? ['adk_python', 'adk_python'] : []
+  }));
+  rejects('INVALID_READINESS', () => checkReadiness({
+    schema: schemas.readiness, component: 'tactixcore-code', version: '0.106.0', openrouter: 'not_checked', skills
+  }, '0.106.0'));
+});

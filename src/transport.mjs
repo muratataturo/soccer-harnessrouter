@@ -44,7 +44,7 @@ export function request(path, args, input, profile = {}) {
       ...(profile.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: profile.XDG_CONFIG_HOME }) },
     input: input ? JSON.stringify(input) : ''
   });
-  if (!result.error && result.status === 0) {
+  if (!result.error && !result.signal && result.status === 0) {
     try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.stdout)); }
     catch { /* Do not print an untrusted response. */ }
   }

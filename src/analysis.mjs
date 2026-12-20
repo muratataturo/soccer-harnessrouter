@@ -71,7 +71,7 @@ function checkRun(options, plan, preview, run, root) {
   // Only ask the verifier to read a native generation below the selected
   // playground. Do not pass through arbitrary filenames from a child.
   if (!isAbsolute(run.directory) || output !== run.directory || dirname(output) !== plan.report_parent
-    || !subpath || subpath.split(sep).includes('..') || isAbsolute(subpath)
+    || !subpath || (subpath.includes('..') && subpath.split(sep).includes('..')) || isAbsolute(subpath)
     || !/^[a-zA-Z0-9_-]+$/.test(basename(output))) throw new Error();
   for (const [file, suffix] of [[run.report, '.html'], [run.evidence, '.json']]) {
     if (typeof file !== 'string' || !file.endsWith(suffix)
