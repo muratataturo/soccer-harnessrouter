@@ -78,3 +78,10 @@ test('v0.2.10: selectAnalysis rejects duplicate video entries and empty review-b
   assert.equal(supportsAnalysis({ provides: [schemas.analysis, schemas.verified] }), true);
   assert.equal(supportsAnalysis({ provides: [schemas.analysis] }), false);
 });
+
+test('v0.2.11: checkReadiness throws INVALID_READINESS instead of TypeError when a required skill is missing', async () => {
+  const { checkReadiness } = await import('../src/router.mjs');
+  rejects('INVALID_READINESS', () => checkReadiness({
+    schema: schemas.readiness, component: 'tactixcore-code', version: '0.113.0', openrouter: 'not_checked', skills: []
+  }, '0.113.0'));
+});
