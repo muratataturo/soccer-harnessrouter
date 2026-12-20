@@ -67,3 +67,14 @@ test('v0.2.9: direct-loop planReview/checkReceipt preserve canonical key order a
     schema: schemas.readiness, component: 'tactixcore-code', version: '0.106.0', openrouter: 'not_checked', skills
   }, '0.106.0'));
 });
+
+test('v0.2.10: selectAnalysis rejects duplicate video entries and empty review-bundle', async () => {
+  const { selectAnalysis, isDigest, supportsAnalysis } = await import('../src/router.mjs');
+  rejects('INVALID_ARGUMENTS', () => selectAnalysis({ team: 't1', opponent: 'o1', video: ['a.mp4', 'a.mp4'] }));
+  rejects('INVALID_ARGUMENTS', () => selectAnalysis({ team: 't1', video: ['a.mp4'], 'review-bundle': '   ' }));
+  assert.equal(selectAnalysis({ team: 't1', video: ['a.mp4'] }), 'own-team-match-review');
+  assert.equal(isDigest('a'.repeat(64)), true);
+  assert.equal(isDigest('A'.repeat(64)), false);
+  assert.equal(supportsAnalysis({ provides: [schemas.analysis, schemas.verified] }), true);
+  assert.equal(supportsAnalysis({ provides: [schemas.analysis] }), false);
+});
