@@ -87,7 +87,7 @@ export function checkReadiness(report, version) {
     const video = !skill.startsWith('soccer-');
     const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
       : ['adk_entrypoint', 'adk_python', 'output_parent'];
-    if (counts.get(skill) !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
+    if (!row || counts.get(skill) !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
       || !Array.isArray(row.missing)) invalid();
     seenMissing.clear();
     for (let i = 0; i < row.missing.length; i++) {
