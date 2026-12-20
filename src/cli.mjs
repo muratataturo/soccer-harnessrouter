@@ -45,7 +45,10 @@ async function readCandidate(stdin) {
     const chunks = [];
     for await (const chunk of stdin) {
       size += chunk.length;
-      if (size > 4096) throw new Error();
+      if (size > 4096) {
+        chunks.length = 0; // Release oversized buffer immediately (orca #73843).
+        throw new Error();
+      }
       chunks.push(chunk);
     }
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
