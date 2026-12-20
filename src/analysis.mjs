@@ -34,14 +34,24 @@ async function invoke(path, args, env) {
   let size = 0;
   const chunks = [];
   const code = await new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.stdout.once('error', reject);
+    let settled = false;
+    const fail = error => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    child.once('error', fail);
+    child.stdout.once('error', fail);
     child.stdout.on('data', chunk => {
       size += chunk.length;
       if (size <= 32768) chunks.push(chunk);
       else if (chunks.length) chunks.length = 0; // Release oversized buffer immediately (orca #73843).
     });
-    child.once('close', resolve);
+    child.once('close', exitCode => {
+      if (settled) return;
+      settled = true;
+      resolve(exitCode);
+    });
   });
   if (code !== 0 || size > 32768) throw new Error();
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
