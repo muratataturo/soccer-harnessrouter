@@ -4,6 +4,7 @@ import { isDigest, planReview, RouterError } from './router.mjs';
 import { diagnose, review } from './transport.mjs';
 import { analyze } from './analysis.mjs';
 
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 const help = `Usage: soccer-harnessrouter
   --version
@@ -64,7 +65,7 @@ async function readCandidate(stdin) {
     }
     const buf = Buffer.concat(chunks);
     chunks.length = 0;
-    const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
+    const parsed = JSON.parse(utf8Decoder.decode(buf));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
     return parsed;
   } catch { throw new RouterError('INVALID_INPUT', 'UTF-8 JSON の候補を 4096 バイト以内で 1 件渡してください。'); }

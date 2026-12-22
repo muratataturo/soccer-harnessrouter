@@ -5,6 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { isDigest, planAnalysis, RouterError, schemas, selectAnalysis } from './router.mjs';
 import { directory, probe, request, safeGitEnv } from './transport.mjs';
 
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
 function runArgs(skill, root, options) {
   const args = ['run', skill, '--playground', root, '--team', options.team];
   for (const key of ['game', 'input', 'opponent', 'player', 'review-bundle']) {
@@ -76,7 +78,7 @@ async function invoke(path, args, env) {
   }
   const buf = Buffer.concat(chunks);
   chunks.length = 0;
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
+  return JSON.parse(utf8Decoder.decode(buf));
 }
 
 function checkRun(options, plan, preview, run, root) {
