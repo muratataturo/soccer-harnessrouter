@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.12
+
+- **競合最新 PR 反映マラソン Batch 3（R151–R170）**:
+  - `src/router.mjs`: 重複プロトコル拒否（`t3code#62643`）、パーセントエンコード traversal 拒否（`hermes-agent#174185`）、`checkReadiness()` 単一 `Map` 化（`t3code#62669`）、`closed()`/`protocols()` 直接ループ化（`orca#76677`）。
+  - `src/transport.mjs`: `directory()` 空/非文字列即拒否（`orca#76713`）、`PATH`/`HOME`/`XDG_CONFIG_HOME` の相対パス排除（`hermes-agent#174259`）、`ETIMEDOUT` 明示エラー（`hermes-agent#174069`）。
+  - `src/analysis.mjs`: `engineEnvironment()` 制御文字・空値・相対 `PATH` 除外、`invoke()` シグナル終了検証・即時バッファ解放（`orca#76694`）、出力先 symlink 拒否（`orca#76687`）。
+  - `src/cli.mjs`: 空白のみオプション値拒否、`readCandidate()` バッファ即時解放・非オブジェクト拒否。
+
 ## 0.2.2
 
 - `safeGitEnv` を `src/transport.mjs` に共通化し、`GIT_TERMINAL_PROMPT=0` / `GIT_CONFIG_NOSYSTEM=1` / `GIT_NO_LAZY_FETCH=1` を追加しました。

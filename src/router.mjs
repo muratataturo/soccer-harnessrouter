@@ -29,13 +29,22 @@ const matches = (value, pattern) => typeof value === 'string' && pattern.test(va
 export const isDigest = value => matches(value, /^[a-f0-9]{64}$/);
 
 function closed(row, fields) {
-  return row && typeof row === 'object' && !Array.isArray(row) && Object.keys(row).length === fields.length
-    && fields.every(field => Object.hasOwn(row, field));
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return false;
+  const keys = Object.keys(row);
+  if (keys.length !== fields.length) return false;
+  for (let i = 0; i < fields.length; i++) if (!Object.hasOwn(row, fields[i])) return false;
+  return true;
 }
 
 function protocols(value) {
-  return Array.isArray(value) && value.length <= 64
-    && value.every(id => matches(id, /^[a-z][a-z0-9-]{0,79}\/v[1-9][0-9]{0,3}$/));
+  if (!Array.isArray(value) || value.length > 64) return false;
+  const seen = new Set();
+  for (let i = 0; i < value.length; i++) {
+    const id = value[i];
+    if (!matches(id, /^[a-z][a-z0-9-]{0,79}\/v[1-9][0-9]{0,3}$/) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
 }
 
 export function supportsAnalysis(descriptor) {
@@ -63,31 +72,33 @@ export function checkCapabilities(role, descriptor, operation = 'review') {
   return { component, version: descriptor.version };
 }
 
+const ENCODED_TRAVERSAL_RE = /%2e%2e|%2f|%5c/i;
 const isId = value => matches(value, /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
 const isPath = value => typeof value === 'string' && value.length <= 4096 && value.trim().length > 0
-  && !value.startsWith('-') && !/[\u0000-\u001f]/.test(value);
+  && !value.startsWith('-') && !/[\u0000-\u001f]/.test(value) && !ENCODED_TRAVERSAL_RE.test(value);
 
 /** A readiness report is a local inventory, scoped to the five supported routes. */
 export function checkReadiness(report, version) {
   const invalid = () => { throw new RouterError('INVALID_READINESS', 'Code の診断結果と版を確認してください。'); };
   if (report?.schema !== schemas.readiness || report.component !== 'tactixcore-code'
     || report.version !== version || report.openrouter !== 'not_checked' || !Array.isArray(report.skills)) invalid();
-  const bySkill = new Map();
-  const counts = new Map();
+  const entries = new Map();
   for (let i = 0; i < report.skills.length; i++) {
     const item = report.skills[i];
     if (!item?.skill_id) continue;
-    counts.set(item.skill_id, (counts.get(item.skill_id) ?? 0) + 1);
-    if (!bySkill.has(item.skill_id)) bySkill.set(item.skill_id, item);
+    const prev = entries.get(item.skill_id);
+    if (prev) prev.count++;
+    else entries.set(item.skill_id, { row: item, count: 1 });
   }
   const skills = ['soccer-ownteam', 'soccer-opponent', 'soccer-player', 'own-team-match-review', 'opponent-scouting-gameplan'];
   const seenMissing = new Set();
   return skills.map(skill => {
-    const row = bySkill.get(skill);
+    const entry = entries.get(skill);
+    const row = entry?.row;
     const video = !skill.startsWith('soccer-');
     const known = video ? ['python3_on_path', 'review_skill', 'review_parent']
       : ['adk_entrypoint', 'adk_python', 'output_parent'];
-    if (!row || counts.get(skill) !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
+    if (!row || entry.count !== 1 || row.input !== (video ? 'audited-video' : 'manifest')
       || !Array.isArray(row.missing)) invalid();
     seenMissing.clear();
     for (let i = 0; i < row.missing.length; i++) {
