@@ -3,6 +3,8 @@ import { realpathSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, resolve } from 'node:path';
 import { checkCapabilities, checkReadiness, checkReceipt, planReview, RouterError, schemas, supportsAnalysis } from './router.mjs';
 
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
 export function cliPath(value, role) {
   try {
     if (typeof value !== 'string' || !isAbsolute(value)) throw new Error();
@@ -61,12 +63,12 @@ export function request(path, args, input, profile = {}) {
     input: input ? JSON.stringify(input) : ''
   });
   if (!result.error && !result.signal && result.status === 0) {
-    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(result.stdout)); }
+    try { return JSON.parse(utf8Decoder.decode(result.stdout)); }
     catch { /* Do not print an untrusted response. */ }
   }
   if (input) {
     let code;
-    try { code = JSON.parse(result.stderr).error; } catch { /* Unknown after a possible write. */ }
+    try { code = JSON.parse(utf8Decoder.decode(result.stderr)).error; } catch { /* Unknown after a possible write. */ }
     if (code === 'SKILL_CANDIDATE_CONFLICT') throw new RouterError(code, '同じ候補 ID に異なる登録内容があります。');
     if (code === 'WORKSPACE_NOT_INITIALIZED') throw new RouterError(code, '先に Harness で対象 workspace を初期化してください。');
     throw unconfirmed();
