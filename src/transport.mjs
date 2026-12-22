@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { delimiter, isAbsolute, resolve } from 'node:path';
 import { checkCapabilities, checkReadiness, checkReceipt, planReview, RouterError, schemas, supportsAnalysis } from './router.mjs';
 
 export function cliPath(value, role) {
@@ -13,11 +13,25 @@ export function cliPath(value, role) {
 }
 
 export function directory(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new RouterError('DIRECTORY_REQUIRED', '対象のディレクトリを確認してください。取り込み先は先に初期化してください。');
+  }
   try {
     const path = realpathSync(resolve(value));
     if (statSync(path).isDirectory()) return path;
   } catch { /* Report a fixed message below. */ }
   throw new RouterError('DIRECTORY_REQUIRED', '対象のディレクトリを確認してください。取り込み先は先に初期化してください。');
+}
+
+function sanitizePathEnv(raw) {
+  if (typeof raw !== 'string' || !raw) return '';
+  const parts = raw.split(delimiter);
+  const safe = [];
+  for (let i = 0; i < parts.length; i++) {
+    const dir = parts[i];
+    if (dir && isAbsolute(dir)) safe.push(dir);
+  }
+  return safe.join(delimiter);
 }
 
 const unconfirmed = () => new RouterError('RECEIPT_UNCONFIRMED',
@@ -37,11 +51,13 @@ export const safeGitEnv = Object.freeze({
 export function request(path, args, input, profile = {}) {
   // No shell, ambient credentials, Node flags or PATH-based dispatch. Each
   // child receives one fixed operation and at most one validated JSON object.
+  const safeHome = typeof profile.HOME === 'string' && isAbsolute(profile.HOME) ? profile.HOME : undefined;
+  const safeXdg = typeof profile.XDG_CONFIG_HOME === 'string' && isAbsolute(profile.XDG_CONFIG_HOME) ? profile.XDG_CONFIG_HOME : undefined;
   const result = spawnSync(process.execPath, ['--', path, ...args], {
     shell: false, timeout: 15_000, killSignal: 'SIGKILL', maxBuffer: 16_384,
-    env: { PATH: args[0] === 'doctor' ? profile.PATH ?? '' : '', LANG: 'C', ...safeGitEnv,
-      ...(profile.HOME && { HOME: profile.HOME }),
-      ...(profile.XDG_CONFIG_HOME && { XDG_CONFIG_HOME: profile.XDG_CONFIG_HOME }) },
+    env: { PATH: args[0] === 'doctor' ? sanitizePathEnv(profile.PATH) : '', LANG: 'C', ...safeGitEnv,
+      ...(safeHome && { HOME: safeHome }),
+      ...(safeXdg && { XDG_CONFIG_HOME: safeXdg }) },
     input: input ? JSON.stringify(input) : ''
   });
   if (!result.error && !result.signal && result.status === 0) {
@@ -54,6 +70,9 @@ export function request(path, args, input, profile = {}) {
     if (code === 'SKILL_CANDIDATE_CONFLICT') throw new RouterError(code, '同じ候補 ID に異なる登録内容があります。');
     if (code === 'WORKSPACE_NOT_INITIALIZED') throw new RouterError(code, '先に Harness で対象 workspace を初期化してください。');
     throw unconfirmed();
+  }
+  if (result.error?.code === 'ETIMEDOUT') {
+    throw new RouterError('PROBE_TIMEOUT', 'CLI の応答がタイムアウトしました。対象環境と負荷を確認してください。');
   }
   if (args[0] === 'improve') throw new RouterError('EXPORT_FAILED', '候補 ID と Playground を確認し、Code で再検証してください。');
   if (args[0] === 'run') throw new RouterError('ANALYSIS_PLAN_FAILED', '入力と作業領域を確認し、Code の --dry-run で詳細を確認してください。');

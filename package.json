@@ -1,6 +1,6 @@
 {
   "name": "soccer-harnessrouter",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "Local routing and compatibility checks for soccer analysis and review workflows",
   "private": true,
   "license": "Apache-2.0",

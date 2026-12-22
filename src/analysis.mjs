@@ -1,5 +1,6 @@
+import { lstatSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, relative, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isDigest, planAnalysis, RouterError, schemas, selectAnalysis } from './router.mjs';
 import { directory, probe, request, safeGitEnv } from './transport.mjs';
@@ -22,10 +23,21 @@ function engineEnvironment(env, runner) {
   const out = { ...safeGitEnv };
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    if (typeof env[key] === 'string') out[key] = env[key];
+    const val = env[key];
+    if (typeof val !== 'string' || !val || /[\u0000-\u001f]/.test(val)) continue;
+    if (key === 'PATH') {
+      const parts = val.split(delimiter);
+      const abs = [];
+      for (let j = 0; j < parts.length; j++) if (parts[j] && isAbsolute(parts[j])) abs.push(parts[j]);
+      if (abs.length) out.PATH = abs.join(delimiter);
+      continue;
+    }
+    out[key] = val;
   }
   return out;
 }
+
+const MAX_INVOKE_BYTES = 32768;
 
 // An analysis can outlive a short capability probe. Drain stdout without
 // buffering engine logs, imposing the probe timeout or retrying on failure.
@@ -34,29 +46,37 @@ async function invoke(path, args, env) {
     shell: false, env, stdio: ['ignore', 'pipe', 'ignore']
   });
   let size = 0;
+  let termSignal = null;
   const chunks = [];
   const code = await new Promise((resolve, reject) => {
     let settled = false;
     const fail = error => {
       if (settled) return;
       settled = true;
+      chunks.length = 0;
       reject(error);
     };
     child.once('error', fail);
     child.stdout.once('error', fail);
     child.stdout.on('data', chunk => {
       size += chunk.length;
-      if (size <= 32768) chunks.push(chunk);
+      if (size <= MAX_INVOKE_BYTES) chunks.push(chunk);
       else if (chunks.length) chunks.length = 0; // Release oversized buffer immediately (orca #73843).
     });
-    child.once('close', exitCode => {
+    child.once('close', (exitCode, sig) => {
       if (settled) return;
       settled = true;
+      termSignal = sig ?? null;
       resolve(exitCode);
     });
   });
-  if (code !== 0 || size > 32768) throw new Error();
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+  if (termSignal || code !== 0 || size > MAX_INVOKE_BYTES) {
+    chunks.length = 0;
+    throw new Error();
+  }
+  const buf = Buffer.concat(chunks);
+  chunks.length = 0;
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
 }
 
 function checkRun(options, plan, preview, run, root) {
@@ -67,6 +87,7 @@ function checkRun(options, plan, preview, run, root) {
     throw new Error();
   }
   const output = directory(run.directory);
+  if (lstatSync(output).isSymbolicLink()) throw new Error();
   const subpath = relative(root, output);
   // Only ask the verifier to read a native generation below the selected
   // playground. Do not pass through arbitrary filenames from a child.

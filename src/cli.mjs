@@ -39,7 +39,7 @@ function options(command, flags) {
     const seen = new Set();
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
-      if (t.kind !== 'option' || t.value === '') usage();
+      if (t.kind !== 'option' || t.value === '' || (typeof t.value === 'string' && !t.value.trim())) usage();
       if (t.name !== 'video') {
         if (seen.has(t.name)) usage();
         seen.add(t.name);
@@ -62,7 +62,11 @@ async function readCandidate(stdin) {
       }
       chunks.push(chunk);
     }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+    const buf = Buffer.concat(chunks);
+    chunks.length = 0;
+    const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buf));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
+    return parsed;
   } catch { throw new RouterError('INVALID_INPUT', 'UTF-8 JSON の候補を 4096 バイト以内で 1 件渡してください。'); }
 }
 
